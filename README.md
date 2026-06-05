@@ -1,6 +1,20 @@
 # Smart Finance & Travel Tracker
 
-A modern React application for tracking expenses, income, savings and investments.
+Advanced React Finance Dashboard with analytics and travel tracking.
+
+## Screenshots
+
+### Dashboard Light
+
+![Dashboard Light](./public/screenshots/dashboard-light.png)
+
+### Dashboard Dark
+
+![Dashboard Dark](./public/screenshots/dashboard-dark.png)
+
+### Analytics
+
+![Analytics](./public/screenshots/analytics.png)
 
 ## Features
 
@@ -10,17 +24,21 @@ A modern React application for tracking expenses, income, savings and investment
 - Investment Tracking
 - Multiple Currencies
 - Country & City Tracking
-- Category Management
-- Filtering
-- Local Storage Persistence
+- Travel Analytics
+- Search & Filters
+- Dark Mode
+- CSV Export
+- Edit Transactions
+- Chart.js Visualizations
 - Responsive Design
 
 ## Technologies
 
 - React
 - JavaScript
-- CSS3
 - Vite
+- Chart.js
+- CSS3
 - Local Storage API
 
 ## Author
