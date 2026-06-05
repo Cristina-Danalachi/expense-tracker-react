@@ -6,15 +6,19 @@ Advanced React Finance Dashboard with analytics and travel tracking.
 
 ### Dashboard Light
 
-![Dashboard Light](./public/screenshots/dashboard-light.png)
+![Dashboard Light](public/screenshots/dashboard-light.png)
 
 ### Dashboard Dark
 
-![Dashboard Dark](./public/screenshots/dashboard-dark.png)
+![Dashboard Dark](public/screenshots/dashboard-dark.png)
+
+### Transactions
+
+![Transactions](public/screenshots/transactions.png)
 
 ### Analytics
 
-![Analytics](./public/screenshots/analytics.png)
+![Analytics](public/screenshots/analytics.png)
 
 ## Features
 
@@ -31,6 +35,7 @@ Advanced React Finance Dashboard with analytics and travel tracking.
 - Edit Transactions
 - Chart.js Visualizations
 - Responsive Design
+- Local Storage Persistence
 
 ## Technologies
 
