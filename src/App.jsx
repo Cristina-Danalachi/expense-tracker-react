@@ -1,13 +1,40 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import {
+  Chart as ChartJS,
+  ArcElement,
+  BarElement,
+  CategoryScale,
+  LinearScale,
+  Tooltip,
+  Legend,
+} from "chart.js";
+import { Pie, Bar } from "react-chartjs-2";
 import "./App.css";
+
+ChartJS.register(
+  ArcElement,
+  BarElement,
+  CategoryScale,
+  LinearScale,
+  Tooltip,
+  Legend
+);
 
 function App() {
   const [transactions, setTransactions] = useState(() => {
-    const savedTransactions = localStorage.getItem("transactions");
-    return savedTransactions ? JSON.parse(savedTransactions) : [];
+    const saved = localStorage.getItem("transactions-v2");
+    return saved ? JSON.parse(saved) : [];
   });
 
-  const [formData, setFormData] = useState({
+  const [darkMode, setDarkMode] = useState(() => {
+    return localStorage.getItem("dark-mode") === "true";
+  });
+
+  const [search, setSearch] = useState("");
+  const [filterType, setFilterType] = useState("All");
+  const [editingId, setEditingId] = useState(null);
+
+  const initialForm = {
     description: "",
     amount: "",
     currency: "EUR",
@@ -15,13 +42,10 @@ function App() {
     city: "",
     category: "Food",
     type: "Expense",
-  });
+    date: new Date().toISOString().split("T")[0],
+  };
 
-  const [filter, setFilter] = useState("All");
-
-  useEffect(() => {
-    localStorage.setItem("transactions", JSON.stringify(transactions));
-  }, [transactions]);
+  const [formData, setFormData] = useState(initialForm);
 
   const currencies = ["EUR", "USD", "GBP", "RON", "MDL", "CHF"];
   const countries = [
@@ -51,7 +75,7 @@ function App() {
 
   const types = ["Expense", "Income", "Savings", "Investment"];
 
-  const currencySymbols = {
+  const symbols = {
     EUR: "€",
     USD: "$",
     GBP: "£",
@@ -60,103 +84,203 @@ function App() {
     CHF: "CHF",
   };
 
-  const handleChange = (event) => {
-    const { name, value } = event.target;
+  useEffect(() => {
+    localStorage.setItem("transactions-v2", JSON.stringify(transactions));
+  }, [transactions]);
 
-    setFormData({
-      ...formData,
-      [name]: value,
-    });
-  };
+  useEffect(() => {
+    localStorage.setItem("dark-mode", darkMode);
+  }, [darkMode]);
 
-  const addTransaction = (event) => {
-    event.preventDefault();
+  function handleChange(e) {
+    const { name, value } = e.target;
+    setFormData({ ...formData, [name]: value });
+  }
+
+  function handleSubmit(e) {
+    e.preventDefault();
 
     if (!formData.description || !formData.amount || Number(formData.amount) <= 0) {
-      alert("Please add a description and a valid amount.");
+      alert("Please add a valid description and amount.");
       return;
     }
 
-    const newTransaction = {
-      id: Date.now(),
-      ...formData,
-      amount: Number(formData.amount),
-      date: new Date().toLocaleDateString(),
-    };
+    if (editingId) {
+      setTransactions(
+        transactions.map((item) =>
+          item.id === editingId
+            ? { ...item, ...formData, amount: Number(formData.amount) }
+            : item
+        )
+      );
+      setEditingId(null);
+    } else {
+      const newTransaction = {
+        id: Date.now(),
+        ...formData,
+        amount: Number(formData.amount),
+      };
 
-    setTransactions([newTransaction, ...transactions]);
+      setTransactions([newTransaction, ...transactions]);
+    }
 
+    setFormData(initialForm);
+  }
+
+  function deleteTransaction(id) {
+    setTransactions(transactions.filter((item) => item.id !== id));
+  }
+
+  function editTransaction(transaction) {
+    setEditingId(transaction.id);
     setFormData({
-      description: "",
-      amount: "",
-      currency: "EUR",
-      country: "Germany",
-      city: "",
-      category: "Food",
-      type: "Expense",
+      description: transaction.description,
+      amount: transaction.amount,
+      currency: transaction.currency,
+      country: transaction.country,
+      city: transaction.city,
+      category: transaction.category,
+      type: transaction.type,
+      date: transaction.date,
     });
-  };
+  }
 
-  const deleteTransaction = (id) => {
-    setTransactions(transactions.filter((transaction) => transaction.id !== id));
-  };
+  function clearAll() {
+    const confirmDelete = window.confirm("Delete all transactions?");
+    if (confirmDelete) {
+      setTransactions([]);
+    }
+  }
 
-  const filteredTransactions =
-    filter === "All"
-      ? transactions
-      : transactions.filter(
-          (transaction) =>
-            transaction.category === filter || transaction.type === filter
-        );
+  const filteredTransactions = transactions.filter((item) => {
+    const matchesSearch =
+      item.description.toLowerCase().includes(search.toLowerCase()) ||
+      item.city.toLowerCase().includes(search.toLowerCase()) ||
+      item.country.toLowerCase().includes(search.toLowerCase());
 
-  const calculateTotalByType = (type) => {
+    const matchesType = filterType === "All" || item.type === filterType;
+
+    return matchesSearch && matchesType;
+  });
+
+  function totalByType(type) {
     return transactions
-      .filter((transaction) => transaction.type === type)
-      .reduce((total, transaction) => total + transaction.amount, 0);
+      .filter((item) => item.type === type)
+      .reduce((sum, item) => sum + item.amount, 0);
+  }
+
+  const totals = {
+    expenses: totalByType("Expense"),
+    income: totalByType("Income"),
+    savings: totalByType("Savings"),
+    investments: totalByType("Investment"),
   };
 
-  const totalExpenses = calculateTotalByType("Expense");
-  const totalIncome = calculateTotalByType("Income");
-  const totalSavings = calculateTotalByType("Savings");
-  const totalInvestments = calculateTotalByType("Investment");
+  const categoryData = useMemo(() => {
+    const result = {};
+
+    transactions.forEach((item) => {
+      if (item.type === "Expense") {
+        result[item.category] = (result[item.category] || 0) + item.amount;
+      }
+    });
+
+    return {
+      labels: Object.keys(result),
+      datasets: [
+        {
+          label: "Expenses by category",
+          data: Object.values(result),
+        },
+      ],
+    };
+  }, [transactions]);
+
+  const countryData = useMemo(() => {
+    const result = {};
+
+    transactions.forEach((item) => {
+      result[item.country] = (result[item.country] || 0) + item.amount;
+    });
+
+    return {
+      labels: Object.keys(result),
+      datasets: [
+        {
+          label: "Transactions by country",
+          data: Object.values(result),
+        },
+      ],
+    };
+  }, [transactions]);
+
+  function exportCSV() {
+    const header =
+      "Description,Amount,Currency,Country,City,Category,Type,Date\n";
+
+    const rows = transactions
+      .map(
+        (item) =>
+          `${item.description},${item.amount},${item.currency},${item.country},${item.city},${item.category},${item.type},${item.date}`
+      )
+      .join("\n");
+
+    const blob = new Blob([header + rows], {
+      type: "text/csv;charset=utf-8;",
+    });
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = "finance-tracker.csv";
+    link.click();
+
+    URL.revokeObjectURL(url);
+  }
 
   return (
-    <div className="app">
+    <div className={darkMode ? "app dark" : "app"}>
       <header className="hero">
-        <h1>Smart Finance & Travel Tracker</h1>
-        <p>
-          Track expenses, income, savings, investments and travel spending in one modern dashboard.
-        </p>
+        <div>
+          <h1>Smart Finance & Travel Tracker</h1>
+          <p>
+            Manage expenses, income, savings, investments and travel spending.
+          </p>
+        </div>
+
+        <button className="mode-btn" onClick={() => setDarkMode(!darkMode)}>
+          {darkMode ? "☀️ Light Mode" : "🌙 Dark Mode"}
+        </button>
       </header>
 
       <section className="dashboard">
-        <div className="stat-card expense">
-          <span>Total Expenses</span>
-          <strong>€{totalExpenses.toFixed(2)}</strong>
+        <div className="stat-card red">
+          <span>Expenses</span>
+          <strong>€{totals.expenses.toFixed(2)}</strong>
         </div>
 
-        <div className="stat-card income">
-          <span>Total Income</span>
-          <strong>€{totalIncome.toFixed(2)}</strong>
+        <div className="stat-card green">
+          <span>Income</span>
+          <strong>€{totals.income.toFixed(2)}</strong>
         </div>
 
-        <div className="stat-card savings">
-          <span>Total Savings</span>
-          <strong>€{totalSavings.toFixed(2)}</strong>
+        <div className="stat-card blue">
+          <span>Savings</span>
+          <strong>€{totals.savings.toFixed(2)}</strong>
         </div>
 
-        <div className="stat-card investment">
-          <span>Total Investments</span>
-          <strong>€{totalInvestments.toFixed(2)}</strong>
+        <div className="stat-card purple">
+          <span>Investments</span>
+          <strong>€{totals.investments.toFixed(2)}</strong>
         </div>
       </section>
 
       <main className="content">
-        <form className="form-card" onSubmit={addTransaction}>
-          <h2>Add New Transaction</h2>
+        <form className="form-card" onSubmit={handleSubmit}>
+          <h2>{editingId ? "Edit Transaction" : "Add Transaction"}</h2>
 
           <input
-            type="text"
             name="description"
             placeholder="Description"
             value={formData.description}
@@ -164,31 +288,33 @@ function App() {
           />
 
           <input
-            type="number"
             name="amount"
+            type="number"
             placeholder="Amount"
             value={formData.amount}
             onChange={handleChange}
           />
 
+          <input
+            name="date"
+            type="date"
+            value={formData.date}
+            onChange={handleChange}
+          />
+
           <select name="currency" value={formData.currency} onChange={handleChange}>
             {currencies.map((currency) => (
-              <option key={currency} value={currency}>
-                {currency}
-              </option>
+              <option key={currency}>{currency}</option>
             ))}
           </select>
 
           <select name="country" value={formData.country} onChange={handleChange}>
             {countries.map((country) => (
-              <option key={country} value={country}>
-                {country}
-              </option>
+              <option key={country}>{country}</option>
             ))}
           </select>
 
           <input
-            type="text"
             name="city"
             placeholder="City / Place"
             value={formData.city}
@@ -197,74 +323,81 @@ function App() {
 
           <select name="category" value={formData.category} onChange={handleChange}>
             {categories.map((category) => (
-              <option key={category} value={category}>
-                {category}
-              </option>
+              <option key={category}>{category}</option>
             ))}
           </select>
 
           <select name="type" value={formData.type} onChange={handleChange}>
             {types.map((type) => (
-              <option key={type} value={type}>
-                {type}
-              </option>
+              <option key={type}>{type}</option>
             ))}
           </select>
 
-          <button type="submit">Add Transaction</button>
+          <button>{editingId ? "Save Changes" : "Add Transaction"}</button>
         </form>
 
         <section className="list-card">
-          <div className="list-header">
-            <h2>Transactions</h2>
+          <div className="tools">
+            <input
+              placeholder="Search by description, city or country..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
 
-            <select value={filter} onChange={(e) => setFilter(e.target.value)}>
-              <option value="All">All</option>
-              {categories.map((category) => (
-                <option key={category} value={category}>
-                  {category}
-                </option>
-              ))}
+            <select value={filterType} onChange={(e) => setFilterType(e.target.value)}>
+              <option>All</option>
               {types.map((type) => (
-                <option key={type} value={type}>
-                  {type}
-                </option>
+                <option key={type}>{type}</option>
               ))}
             </select>
+
+            <button onClick={exportCSV}>Export CSV</button>
+            <button className="danger" onClick={clearAll}>Clear All</button>
           </div>
 
-          {filteredTransactions.length === 0 ? (
-            <p className="empty">No transactions yet.</p>
-          ) : (
-            <div className="transactions">
-              {filteredTransactions.map((transaction) => (
-                <div className="transaction" key={transaction.id}>
+          <div className="transactions">
+            {filteredTransactions.length === 0 ? (
+              <p className="empty">No transactions found.</p>
+            ) : (
+              filteredTransactions.map((item) => (
+                <div className="transaction" key={item.id}>
                   <div>
-                    <h3>{transaction.description}</h3>
+                    <h3>{item.description}</h3>
                     <p>
-                      {transaction.category} · {transaction.type} ·{" "}
-                      {transaction.country}
-                      {transaction.city && `, ${transaction.city}`}
+                      {item.category} · {item.type} · {item.country}
+                      {item.city && `, ${item.city}`}
                     </p>
-                    <small>{transaction.date}</small>
+                    <small>{item.date}</small>
                   </div>
 
-                  <div className="transaction-right">
+                  <div className="transaction-actions">
                     <strong>
-                      {currencySymbols[transaction.currency]}{" "}
-                      {transaction.amount.toFixed(2)}
+                      {symbols[item.currency]} {item.amount.toFixed(2)}
                     </strong>
 
-                    <button onClick={() => deleteTransaction(transaction.id)}>
+                    <button onClick={() => editTransaction(item)}>Edit</button>
+                    <button className="danger" onClick={() => deleteTransaction(item.id)}>
                       Delete
                     </button>
                   </div>
                 </div>
-              ))}
-            </div>
-          )}
+              ))
+            )}
+          </div>
         </section>
       </main>
+
+      <section className="charts">
+        <div className="chart-card">
+          <h2>Expenses by Category</h2>
+          <Pie data={categoryData} />
+        </div>
+
+        <div className="chart-card">
+          <h2>Transactions by Country</h2>
+          <Bar data={countryData} />
+        </div>
+      </section>
     </div>
   );
 }
